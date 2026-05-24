@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Recursive Combat Model</title>
+  <title>Recursive Combat Model v10</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -24,6 +24,11 @@
       <button class="tab" data-tab="roster">Roster / Editor</button>
       <button class="tab" data-tab="settings">Settings</button>
     </nav>
+
+    <div class="calcStatusBar">
+      <button id="stopCalculations" class="stopButton">Stop Calculation</button>
+      <span id="calculationStatus" class="calcStatus idle">Ready.</span>
+    </div>
 
     <main class="grid">
       <aside class="panel sticky">

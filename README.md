@@ -103,3 +103,11 @@ You can also use **Export Units JSON** to save a copy, and **Import JSON** to lo
 - `index.html` — open this to run the app
 - `app.js` — model logic and UI behavior
 - `styles.css` — styling
+
+
+## v10 update
+
+- Added a Stop Calculation control.
+- Menu, button, input, and tab interactions now cancel stale in-progress calculations before scheduling the new one.
+- Pistol valuation and duel count curves now run incrementally like Point Balancing, so the page can breathe between count steps.
+- Progress/status bar now shows queued, running, stopped, and finished states.

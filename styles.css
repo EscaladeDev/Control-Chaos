@@ -180,3 +180,36 @@ tr:last-child td { border-bottom: 0; }
   color: inherit;
   opacity: .72;
 }
+
+
+.calcStatusBar {
+  margin: -10px 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .78);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+.stopButton {
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+  font-weight: 800;
+}
+.stopButton:hover { background: #ffedd5; }
+.calcStatus {
+  font-size: 14px;
+  color: #475569;
+  font-weight: 700;
+}
+.calcStatus.running { color: #92400e; }
+.calcStatus.done { color: #047857; }
+.calcStatus.stopped { color: #b91c1c; }
+.warning.interrupted {
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #991b1b;
+}

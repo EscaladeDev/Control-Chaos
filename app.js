@@ -3,8 +3,8 @@
 
   const DURABILITY_TARGETS = [2, 3, 5, 7, 9, 11, 13, 15];
   const EPSILON = 1e-12;
-  const STORAGE_KEY = "recursive-combat-model-v9";
-  const OLD_STORAGE_KEYS = ["recursive-combat-model-v7", "recursive-combat-model-v6", "recursive-combat-model-v5", "recursive-combat-model-v4", "recursive-combat-model-v3", "recursive-combat-model-v2"];
+  const STORAGE_KEY = "recursive-combat-model-v10";
+  const OLD_STORAGE_KEYS = ["recursive-combat-model-v9", "recursive-combat-model-v8", "recursive-combat-model-v7", "recursive-combat-model-v6", "recursive-combat-model-v5", "recursive-combat-model-v4", "recursive-combat-model-v3", "recursive-combat-model-v2"];
 
   const defaultSettings = {
     pistolHitOn: 4,
@@ -761,13 +761,38 @@
     bindChartHover(canvas);
   }
 
-  function runValuation() {
+  async function runValuation(runId = startRun("value")) {
     const u = getSelectedUnit();
     const warnings = riskWarnings(makePistolUnit(), state.settings.maxPistolCount, u, 1, false);
-    $("valueWarnings").innerHTML = warningHtml(warnings);
-    const result = computePistolCurve(u);
+    $("valueWarnings").innerHTML = progressHtml(`Pistol valuation: pistols needed to defeat 1 ${u.name}`, 0, state.settings.maxPistolCount, "starting", warnings);
+    $("valueStats").innerHTML = [
+      stat("Calculating", "…", "Pistol-equivalent valuation is running"),
+      stat("Search Limit", String(state.settings.maxPistolCount), "Max Pistol Count"),
+      stat("Auto-Stop", stopSearchLabel(), "Stops high-count tail"),
+      stat("Status", "Working", "Interact with menus/buttons to cancel and restart"),
+    ].join("");
+
+    const result = await computePistolCurveIncremental(
+      u,
+      "value",
+      runId,
+      ({ current, max, curve }) => {
+        if (!isRunCurrent("value", runId)) return;
+        $("valueWarnings").innerHTML = progressHtml(`Pistol valuation: pistols needed to defeat 1 ${u.name}`, current, max, curve.length ? `latest ${pct(curve[curve.length - 1].winRate)}` : "starting", warnings);
+        if (curve.length > 1 && shouldRedrawProgressChart(current, max)) {
+          drawChart($("valueChart"), curve, { xLabel: "Pistol Count", winLabel: "Pistol score", maxChartPoints: 150 });
+        }
+      }
+    );
+    if (!result || !isRunCurrent("value", runId)) return;
+
     const evs = combatEVs(u);
     const points = finalPoints(result.interpolated, u);
+    const finalPoint = result.curve[result.curve.length - 1];
+    $("valueWarnings").innerHTML = completeHtml("Pistol valuation finished", [
+      `Evaluated ${result.curve.length} count values and ended at ${finalPoint ? pct(finalPoint.winRate) : "—"}.`,
+      result.stopReason || `Searched to max count ${state.settings.maxPistolCount}.`,
+    ], warnings);
     $("valueStats").innerHTML = [
       stat("Pistol Units to 50%", result.interpolated === null ? `>${state.settings.maxPistolCount}` : num(result.interpolated), "Main relative value"),
       stat("Final Relative Value", points ? num(points.adjusted) : "—", "Raw + weighted situational adjustment"),
@@ -793,24 +818,77 @@
     drawChart($("valueChart"), result.curve, { xLabel: "Pistol Count", winLabel: "Pistol score", maxChartPoints: 180 });
   }
 
-  function runDuel() {
+  async function runDuel(runId = startRun("duel")) {
     const a = getUnit(state.duelAId);
     const b = getUnit(state.duelBId);
     const countA = intish(state.duelACount, 1);
     const countB = intish(state.duelBCount, 1);
     const warnings = riskWarnings(a, countA, b, countB, true);
-    $("duelWarnings").innerHTML = warningHtml(warnings);
-    const direct = battleBetweenUnits(a, countA, b, countB);
-    const aCurve = computeDuelCountCurve(a, b, countB);
-    const bCurve = computeDuelCountCurve(b, a, countA);
-    const leader = direct.scoreA > direct.scoreB ? a.name : direct.scoreB > direct.scoreA ? b.name : "Dead even";
+    $("duelWarnings").innerHTML = progressHtml(`Duel: ${countA} ${a.name} vs ${countB} ${b.name}`, 0, state.settings.maxDuelCount, "starting", warnings);
+    $("duelStats").innerHTML = [
+      stat("Calculating", "…", "Direct duel and count curves are running"),
+      stat("Side A", `${countA} ${a.name}`, ""),
+      stat("Side B", `${countB} ${b.name}`, ""),
+      stat("Status", "Working", "Interact with menus/buttons to cancel and restart"),
+    ].join("");
 
+    await yieldToBrowser();
+    if (!isRunCurrent("duel", runId)) return;
+    const direct = battleBetweenUnits(a, countA, b, countB);
+    if (!isRunCurrent("duel", runId)) return;
+
+    const leader = direct.scoreA > direct.scoreB ? a.name : direct.scoreB > direct.scoreA ? b.name : "Dead even";
     $("duelStats").innerHTML = [
       stat("Side A Score", pct(direct.scoreA), `${countA} ${a.name}`),
       stat("Side B Score", pct(direct.scoreB), `${countB} ${b.name}`),
       stat("Draw Chance", pct(direct.draw), "Both die same round"),
       stat("Edge", leader, `Unresolved: ${pct(direct.unresolved)}`),
     ].join("");
+    $("duelTable").innerHTML = table([
+      [`${a.name} true win chance`, pct(direct.aWin)],
+      [`${b.name} true win chance`, pct(direct.bWin)],
+      ["Draw counted as half-win", pct(direct.draw)],
+      ["Unresolved after max turns", pct(direct.unresolved)],
+      ["Count curves", "Calculating Side A curve…"],
+    ]);
+
+    const aCurve = await computeDuelCountCurveIncremental(
+      a,
+      b,
+      countB,
+      state.settings.maxDuelCount,
+      "duel",
+      runId,
+      ({ current, max, curve }) => {
+        if (!isRunCurrent("duel", runId)) return;
+        $("duelWarnings").innerHTML = progressHtml(`Duel curve: ${a.name}s needed to defeat ${countB} ${b.name}`, current, max, curve.length ? `latest ${pct(curve[curve.length - 1].winRate)}` : "starting", warnings);
+        if (curve.length > 1 && shouldRedrawProgressChart(current, max)) {
+          drawChart($("duelChart"), curve, { xLabel: `${a.name} Count`, winLabel: `${a.name} score`, winColor: "#7c3aed", maxChartPoints: 150 });
+        }
+      }
+    );
+    if (!aCurve || !isRunCurrent("duel", runId)) return;
+
+    const bCurve = await computeDuelCountCurveIncremental(
+      b,
+      a,
+      countA,
+      state.settings.maxDuelCount,
+      "duel",
+      runId,
+      ({ current, max, curve }) => {
+        if (!isRunCurrent("duel", runId)) return;
+        $("duelWarnings").innerHTML = progressHtml(`Reverse duel curve: ${b.name}s needed to defeat ${countA} ${a.name}`, current, max, curve.length ? `latest ${pct(curve[curve.length - 1].winRate)}` : "starting", warnings);
+      }
+    );
+    if (!bCurve || !isRunCurrent("duel", runId)) return;
+
+    const finalA = aCurve.curve[aCurve.curve.length - 1];
+    $("duelWarnings").innerHTML = completeHtml("Duel calculation finished", [
+      `Side A curve evaluated ${aCurve.curve.length} count values and ended at ${finalA ? pct(finalA.winRate) : "—"}.`,
+      aCurve.stopReason || `Side A curve reached Max Duel Count ${state.settings.maxDuelCount}.`,
+      bCurve.stopReason || `Side B curve reached Max Duel Count ${state.settings.maxDuelCount}.`,
+    ], warnings);
 
     $("duelTable").innerHTML = table([
       [`${a.name} true win chance`, pct(direct.aWin)],
@@ -873,6 +951,10 @@
     for (let n = 0; n <= maxCount; n++) {
       if (!isRunCurrent(runKind, runId)) return null;
       if (onProgress) onProgress({ current: n, max: maxCount, curve, phase: "before", stopAt });
+      // Yield before each heavy battle so menu/button interactions can cancel the run
+      // before the next count starts instead of waiting until the whole curve finishes.
+      await yieldToBrowser();
+      if (!isRunCurrent(runKind, runId)) return null;
 
       const r = battleBetweenUnits(attacker, n, defender, defenderCount);
       curve.push({ count: n, winRate: r.scoreA, aWin: r.aWin, bWin: r.bWin, draw: r.draw, unresolved: r.unresolved, turns: r.turns });
@@ -1141,6 +1223,33 @@
 
   const autoTimers = { value: null, duel: null, balance: null };
   const activeRuns = { value: 0, duel: 0, balance: 0 };
+  const runLabels = { value: "Pistol value", duel: "Duel", balance: "Point balancing" };
+
+  function setCalculationStatus(message, mode = "idle") {
+    const el = $("calculationStatus");
+    if (!el) return;
+    el.textContent = message;
+    el.className = `calcStatus ${mode}`;
+  }
+
+  function interruptRuns(reason = "Calculation interrupted", showMessage = true) {
+    Object.keys(autoTimers).forEach((kind) => {
+      clearTimeout(autoTimers[kind]);
+      autoTimers[kind] = null;
+    });
+    Object.keys(activeRuns).forEach((kind) => {
+      activeRuns[kind] = (activeRuns[kind] || 0) + 1;
+    });
+    if (showMessage) {
+      setCalculationStatus(reason, "stopped");
+      ["valueWarnings", "duelWarnings", "balanceWarnings"].forEach((id) => {
+        const el = $(id);
+        if (el && el.closest(".tabPage.active")) {
+          el.innerHTML = `<div class="warning interrupted">${escapeHtml(reason)}</div>`;
+        }
+      });
+    }
+  }
 
   function startRun(kind) {
     activeRuns[kind] = (activeRuns[kind] || 0) + 1;
@@ -1160,10 +1269,15 @@
   function scheduleRun(kind, fn, warningId, delay = 250) {
     clearTimeout(autoTimers[kind]);
     const runId = startRun(kind);
-    if ($(warningId)) $(warningId).innerHTML = `<div class="warning">Auto-updating...</div>`;
+    setCalculationStatus(`Queued ${runLabels[kind] || kind} calculation…`, "running");
+    if ($(warningId)) $(warningId).innerHTML = `<div class="warning">Auto-updating… interact with a menu/button or press Stop Calculation to interrupt.</div>`;
     autoTimers[kind] = setTimeout(() => {
-      Promise.resolve(fn(runId)).catch((err) => {
+      setCalculationStatus(`Running ${runLabels[kind] || kind} calculation…`, "running");
+      Promise.resolve(fn(runId)).then(() => {
+        if (isRunCurrent(kind, runId)) setCalculationStatus(`${runLabels[kind] || kind} calculation finished.`, "done");
+      }).catch((err) => {
         if ($(warningId) && isRunCurrent(kind, runId)) $(warningId).innerHTML = `<div class="warning">Calculation failed: ${escapeHtml(err.message)}</div>`;
+        if (isRunCurrent(kind, runId)) setCalculationStatus(`Calculation failed: ${err.message}`, "stopped");
       });
     }, delay);
   }
@@ -1195,6 +1309,23 @@
   }
 
   function bindEvents() {
+    const interruptSelector = "button, select, input, textarea, label.fileButton, .tab";
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target.closest && e.target.closest(interruptSelector)) {
+        if (e.target.id === "stopCalculations") return;
+        interruptRuns("Interaction detected — previous calculation canceled.", false);
+      }
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest && e.target.closest("input, textarea, select")) {
+        interruptRuns("Input detected — previous calculation canceled.", false);
+      }
+    }, true);
+
+    $("stopCalculations").addEventListener("click", () => {
+      interruptRuns("Calculation stopped by user.", true);
+    });
+
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
@@ -1291,19 +1422,25 @@
       const kind = kindFromWarningId(warningId);
       const runId = startRun(kind);
       try {
-        $(warningId).innerHTML = `<div class="warning">Calculating... Large point-balancing searches now update incrementally.</div>`;
+        setCalculationStatus(`Running ${runLabels[kind] || kind} calculation…`, "running");
+        $(warningId).innerHTML = `<div class="warning">Calculating… interact with a menu/button or press Stop Calculation to interrupt.</div>`;
         setTimeout(() => {
-          Promise.resolve(fn(runId)).catch((err) => {
+          Promise.resolve(fn(runId)).then(() => {
+            if (isRunCurrent(kind, runId)) setCalculationStatus(`${runLabels[kind] || kind} calculation finished.`, "done");
+          }).catch((err) => {
             if ($(warningId) && isRunCurrent(kind, runId)) $(warningId).innerHTML = `<div class="warning">Calculation failed: ${escapeHtml(err.message)}</div>`;
+            if (isRunCurrent(kind, runId)) setCalculationStatus(`Calculation failed: ${err.message}`, "stopped");
           });
         }, 20);
       } catch (err) {
         $(warningId).innerHTML = `<div class="warning">Calculation failed: ${escapeHtml(err.message)}</div>`;
+        setCalculationStatus(`Calculation failed: ${err.message}`, "stopped");
       }
     };
   }
 
   bindEvents();
   renderAll();
+  setCalculationStatus("Ready.", "idle");
   runTabNow("value");
 })();
