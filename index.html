@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recursive Combat Model</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <div class="eyebrow">Recursive Combat Point Model</div>
+      <h1>Unit Value + Dueling Lab</h1>
+      <p>
+        No build step. No npm. Open this file in a browser, create custom units, price them against pistols,
+        and compare any two unit stacks with the same exact recursive cascading-crit battle model.
+      </p>
+    </header>
+
+    <nav class="tabs" aria-label="App sections">
+      <button class="tab active" data-tab="value">Pistol Value</button>
+      <button class="tab" data-tab="duel">Duel Simulator</button>
+      <button class="tab" data-tab="balance">Point Balancing</button>
+      <button class="tab" data-tab="roster">Roster / Editor</button>
+      <button class="tab" data-tab="settings">Settings</button>
+    </nav>
+
+    <main class="grid">
+      <aside class="panel sticky">
+        <h2>Unit Roster</h2>
+        <label class="field">
+          <span>Edit Unit</span>
+          <select id="selectedUnit"></select>
+        </label>
+        <div class="buttonGrid">
+          <button id="newUnit" class="primary">New Custom</button>
+          <button id="duplicateUnit">Duplicate</button>
+          <button id="deleteUnit">Delete Custom</button>
+          <button id="resetPresets">Reset Presets</button>
+        </div>
+        <p class="hint">
+          Presets are editable during this session. Custom units are saved to your browser automatically.
+        </p>
+        <div class="miniActions">
+          <button id="exportJson">Export Units JSON</button>
+          <label class="fileButton">
+            Import JSON
+            <input id="importJson" type="file" accept="application/json,.json" />
+          </label>
+        </div>
+      </aside>
+
+      <section id="tab-value" class="tabPage active">
+        <div class="panel">
+          <div class="panelTitleRow">
+            <div>
+              <h2>Pistol Equivalent Value</h2>
+              <p class="muted">Calculates how many baseline pistol units defeat the selected unit at the target win rate.</p>
+            </div>
+            <button id="runValue" class="primary big">Refresh Now</button>
+          </div>
+          <div id="valueWarnings" class="warnings"></div>
+          <div class="stats" id="valueStats"></div>
+          <canvas id="valueChart" class="chart" width="920" height="320"></canvas>
+          <div class="twoCols">
+            <div>
+              <h3>Value vs Pistol Units</h3>
+              <div id="valueTable" class="tableWrap"></div>
+            </div>
+            <div>
+              <h3>Kill Chance vs Durable Targets</h3>
+              <div id="durableGrid" class="durableGrid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-duel" class="tabPage">
+        <div class="panel">
+          <div class="panelTitleRow">
+            <div>
+              <h2>Dynamic Dueling Simulator</h2>
+              <p class="muted">Compare any saved unit stack against any other saved unit stack.</p>
+            </div>
+            <button id="runDuel" class="primary big">Refresh Now</button>
+          </div>
+
+          <div class="duelPickers">
+            <div class="duelSide">
+              <h3>Side A</h3>
+              <label class="field">
+                <span>Unit</span>
+                <select id="duelAUnit"></select>
+              </label>
+              <label class="field">
+                <span>Count</span>
+                <input id="duelACount" type="number" min="0" step="1" />
+              </label>
+              <button id="editA">Edit Side A Unit</button>
+            </div>
+            <div class="duelSide">
+              <h3>Side B</h3>
+              <label class="field">
+                <span>Unit</span>
+                <select id="duelBUnit"></select>
+              </label>
+              <label class="field">
+                <span>Count</span>
+                <input id="duelBCount" type="number" min="0" step="1" />
+              </label>
+              <button id="editB">Edit Side B Unit</button>
+            </div>
+          </div>
+
+          <div id="duelWarnings" class="warnings"></div>
+          <div class="stats" id="duelStats"></div>
+          <div id="duelTable" class="tableWrap"></div>
+          <canvas id="duelChart" class="chart" width="920" height="320"></canvas>
+        </div>
+      </section>
+
+
+
+      <section id="tab-balance" class="tabPage">
+        <div class="panel">
+          <div class="panelTitleRow">
+            <div>
+              <h2>Point Balancing</h2>
+              <p class="muted">
+                Select any two units. The app calculates the decimal number of valued units needed to defeat the target unit stack,
+                supports searches above 100 units, and compares both units in the universal currency of baseline pistol units.
+              </p>
+            </div>
+            <button id="runBalance" class="primary big">Refresh Now</button>
+          </div>
+
+          <div class="duelPickers">
+            <div class="duelSide">
+              <h3>Valued Unit</h3>
+              <label class="field">
+                <span>Unit being priced</span>
+                <select id="balanceValueUnit"></select>
+              </label>
+              <button id="editBalanceValue">Edit Valued Unit</button>
+            </div>
+            <div class="duelSide">
+              <h3>Comparison Target</h3>
+              <label class="field">
+                <span>Target unit</span>
+                <select id="balanceTargetUnit"></select>
+              </label>
+              <label class="field">
+                <span>Target Count</span>
+                <input id="balanceTargetCount" type="number" min="1" step="1" />
+              </label>
+              <button id="editBalanceTarget">Edit Target Unit</button>
+            </div>
+          </div>
+
+          <div id="balanceWarnings" class="warnings"></div>
+          <div class="stats" id="balanceStats"></div>
+          <div id="balanceTable" class="tableWrap"></div>
+          <canvas id="balanceChart" class="chart" width="920" height="320"></canvas>
+
+          <div class="notes compactNotes">
+            <p><b>Direct decimal equivalent:</b> how many valued units are needed to defeat the selected target stack at the target win rate.</p>
+            <p><b>Pistol-relative value:</b> how many baseline pistol units are needed to defeat one copy of that unit. This lets unlike units share one currency.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-roster" class="tabPage">
+        <div class="panel">
+          <h2>Unit Editor</h2>
+          <p class="muted">Change the selected unit’s combat, defense, and point-adjustment inputs.</p>
+          <div id="editor" class="editorGrid"></div>
+        </div>
+      </section>
+
+      <section id="tab-settings" class="tabPage">
+        <div class="panel">
+          <h2>Global Settings</h2>
+          <p class="muted">Use Max Balance Count for high-range point balancing searches above 100. Stop Count Search At Win Rate cuts off the boring high-count tail after the win chance is effectively certain.</p>
+          <div id="settingsEditor" class="editorGrid"></div>
+        </div>
+
+        <div class="panel">
+          <h2>Model Notes</h2>
+          <div class="notes">
+            <p><b>Natural 6 recursion:</b> only natural 6s cascade. A 5+ crit can crit without cascading.</p>
+            <p><b>Simultaneous combat:</b> both sides attack in the same round. If both die, the result counts as a half-win for each side.</p>
+            <p><b>Durability:</b> durability resets each turn. Durable units only die when they receive enough crits in one turn.</p>
+            <p><b>Stack model:</b> same-type stacks act in sync for attack opportunity and reload/action-cost cooldown. This keeps duels practical and consistent.</p>
+            <p><b>High-count point balancing:</b> Point Balancing runs incrementally, can search above 100 units, and stops early once the win score reaches the selected auto-stop threshold.</p>
+            <p><b>Precision:</b> the app uses floating-point numeric probabilities. The probability model is recursive and exact to the displayed tolerance, not hand-tuned.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
