@@ -195,7 +195,9 @@
             <p><b>Natural 6 recursion:</b> only natural 6s cascade. A 5+ crit can crit without cascading.</p>
             <p><b>Simultaneous combat:</b> both sides attack in the same round. If both die, the result counts as a half-win for each side.</p>
             <p><b>Durability:</b> durability resets each turn. Durable units only die when they receive enough crits in one turn.</p>
+            <p><b>Defenses:</b> armor and shield apply only while not in cover. Armor, helmet, shield, and cover each add +1 unless the attacker ignores that defense.</p>
             <p><b>Stack model:</b> same-type stacks act in sync for attack opportunity and reload/action-cost cooldown. This keeps duels practical and consistent.</p>
+            <p><b>Performance:</b> long exact count searches use a browser worker when available, with a main-thread fallback for browsers that block workers.</p>
             <p><b>High-count point balancing:</b> Point Balancing runs incrementally, can search above 100 units, and stops early once the win score reaches the selected auto-stop threshold.</p>
             <p><b>Precision:</b> the app uses floating-point numeric probabilities. The probability model is recursive and exact to the displayed tolerance, not hand-tuned.</p>
           </div>

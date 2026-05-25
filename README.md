@@ -1,4 +1,4 @@
-# Recursive Combat Model — Local Webapp v8
+# Recursive Combat Model — Local Webapp v10
 
 This is the straightforward, no-build version of the recursive combat model.
 
@@ -10,6 +10,29 @@ This is the straightforward, no-build version of the recursive combat model.
 
 No npm, no Vite, no React install, no terminal required.
 
+
+## Optimization update
+
+- Long count-curve searches now run through a browser worker when available, with the exact main-thread calculator kept as a fallback.
+- Hit/crit distributions use numeric keys instead of repeated string parsing in the hottest loops.
+- Large attack-package distributions use logarithmic convolution rather than convolving one package at a time.
+- Battle results are cached across repeated curve and tab calculations.
+- Non-attacking sides short-circuit unresolved battles instead of burning through every max-turn round.
+- Target-win labels now follow the configured Target Win Rate instead of assuming 50%.
+
+## Rules table alignment
+
+- Weapon presets now match the provided table:
+  - Unarmed hits on 5+.
+  - Sword and Mace hit on 2+.
+  - Spear and Rifle hit on 3+.
+  - Pistol hits on 4+.
+  - Sniper hits on 3+, crits on 5+, ignores armor, helmet, and cover, and costs 2 actions.
+  - MultiCRIT/HIT uses floor(roll / 2) hits.
+  - NonProjectile Artillery and Beast Attack use floor(roll / 3) crits.
+- Mace and Spear ignore armor.
+- Beast ladder presets use Beast Attack while retaining the special-unit attacks-per-turn and durability table.
+- Defense bonuses follow the table: armor and shield apply only while not in cover; armor, helmet, shield, and cover each add +1 when active.
 
 ## What is new in v8
 
@@ -61,7 +84,7 @@ Added the special-unit ladder from the table:
 - Mythic Beast — 7 attacks / turn, durability 13
 - Apex Beast — 8 attacks / turn, durability 15
 
-Assumption for the table units: standard 4+ hit, 6+ crit, natural 6 cascades, 100% attack opportunity. Edit the unit settings directly if a unit should be melee-gated, have a different hit profile, armor, or special output rule.
+Hero uses the standard 4+ hit, 6+ crit, natural 6 cascading profile because the table only defines its attacks and durability. Beast ladder units use the Beast Attack profile: floor(roll / 3) crits, natural 6 cascades, and 100% attack opportunity.
 
 ## What it models
 
@@ -72,7 +95,7 @@ Assumption for the table units: standard 4+ hit, 6+ crit, natural 6 cascades, 10
 - Durability reset each turn
 - Attack opportunity gates, such as melee at 50%
 - Action-cost cooldowns, such as a sniper or artillery firing every other turn
-- Armor, helmet, shield, and cover as incoming hit-threshold modifiers
+- Armor, helmet, shield, and cover as incoming hit-threshold modifiers, including weapon-specific ignored defenses
 - Custom unit creation, duplication, deletion, import, and export
 - Any-vs-any dueling between unit stacks
 - Pistol-equivalent value by decimal interpolation at the target win rate

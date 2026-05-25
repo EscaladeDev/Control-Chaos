@@ -3,6 +3,8 @@
 
   const DURABILITY_TARGETS = [2, 3, 5, 7, 9, 11, 13, 15];
   const EPSILON = 1e-12;
+  const PAIR_KEY_BASE = 1000000;
+  const MAX_BATTLE_CACHE_ENTRIES = 600;
   const STORAGE_KEY = "recursive-combat-model-v10";
   const OLD_STORAGE_KEYS = ["recursive-combat-model-v9", "recursive-combat-model-v8", "recursive-combat-model-v7", "recursive-combat-model-v6", "recursive-combat-model-v5", "recursive-combat-model-v4", "recursive-combat-model-v3", "recursive-combat-model-v2"];
 
@@ -24,24 +26,27 @@
   const presetUnits = [
     unit("pistol", "Pistol", "Normal", "Ranged", "Baseline unit.", 1, 1, 1, 4, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true),
     unit("unarmed", "Unarmed", "Normal", "Basic", "Normal melee-gated unit preset: 1 attack, 50% attack opportunity, hits on 5+, crits on 6+, natural 6 cascades.", 1, 0.5, 1, 5, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true),
-    unit("sword", "Sword", "Normal", "Melee", "Melee attack opportunity defaults to 50%.", 1, 0.5, 1, 4, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true),
+    unit("sword", "Sword", "Normal", "Melee", "Melee attack opportunity defaults to 50%. Hits on 2+.", 1, 0.5, 1, 2, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true),
+    { ...unit("mace", "Mace", "Normal", "Melee", "Melee attack opportunity defaults to 50%. Hits on 2+ and ignores armor.", 1, 0.5, 1, 2, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true), ignoreArmor: true },
+    { ...unit("spear", "Spear", "Normal", "Melee", "Melee attack opportunity defaults to 50%. Hits on 3+ and ignores armor.", 1, 0.5, 1, 3, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true), ignoreArmor: true },
     unit("rifle", "Rifle", "Normal", "Ranged", "Better hit chance than pistol.", 1, 1, 1, 3, 6, "Normal", 1, 1, true, 0, 0, 0, 0, true),
-    unit("sniper", "Sniper", "Normal", "Ranged", "Hits on 3+, crits on 5+, only natural 6 cascades, fires every other turn.", 1, 1, 2, 3, 5, "Normal", 1, 1, true, 0, 0, 0, 0, true),
+    { ...unit("sniper", "Sniper", "Normal", "Ranged", "Hits on 3+, crits on 5+, ignores armor, helmet, and cover, only natural 6 cascades, fires every other turn.", 1, 1, 2, 3, 5, "Normal", 1, 1, true, 0, 0, 0, 0, true), ignoreArmor: true, ignoreHelmet: true, ignoreCover: true },
 
     // Special unit ladder from the provided table.
-    // Assumption: standard attacks hit on 4+, crit on 6+, natural 6 cascades, 100% opportunity.
-    // You can edit these directly if a specific unit should be melee-gated or have a different hit profile.
+    // Beast units use the Beast Attack table row: Roll/3 = crits, 100% opportunity.
+    // Hero keeps the standard 4+/6+ attack profile because the table only specifies attacks and durability.
     unit("hero", "Hero", "Special", "Durable", "Table preset: 2 attacks / turn, durability 2. Standard 4+/6+ attack assumed.", 2, 1, 1, 4, 6, "Normal", 1, 2, false, 0, 0, 0, 0, true),
-    unit("minor-beast", "Minor Beast", "Beast", "Durable", "Table preset: 2 attacks / turn, durability 3. Standard 4+/6+ attack assumed.", 2, 1, 1, 4, 6, "Normal", 1, 3, false, 0, 0, 0, 0, true),
-    unit("feral-beast", "Feral Beast", "Beast", "Durable", "Table preset: 3 attacks / turn, durability 5. Standard 4+/6+ attack assumed.", 3, 1, 1, 4, 6, "Normal", 1, 5, false, 0, 0, 0, 0, true),
-    unit("brutal-beast", "Brutal Beast", "Beast", "Durable", "Table preset: 4 attacks / turn, durability 7. Standard 4+/6+ attack assumed.", 4, 1, 1, 4, 6, "Normal", 1, 7, false, 0, 0, 0, 0, true),
-    unit("elder-beast", "Elder Beast", "Beast", "Durable", "Table preset: 5 attacks / turn, durability 9. Standard 4+/6+ attack assumed.", 5, 1, 1, 4, 6, "Normal", 1, 9, false, 0, 0, 0, 0, true),
-    unit("ancient-beast", "Ancient Beast", "Beast", "Durable", "Table preset: 6 attacks / turn, durability 11. Standard 4+/6+ attack assumed.", 6, 1, 1, 4, 6, "Normal", 1, 11, false, 0, 0, 0, 0, true),
-    unit("mythic-beast", "Mythic Beast", "Beast", "Durable", "Table preset: 7 attacks / turn, durability 13. Standard 4+/6+ attack assumed.", 7, 1, 1, 4, 6, "Normal", 1, 13, false, 0, 0, 0, 0, true),
-    unit("apex-beast", "Apex Beast", "Beast", "Durable", "Table preset: 8 attacks / turn, durability 15. Standard 4+/6+ attack assumed.", 8, 1, 1, 4, 6, "Normal", 1, 15, false, 0, 0, 0, 0, true),
+    unit("minor-beast", "Minor Beast", "Beast", "Durable", "Table preset: 2 attacks / turn, durability 3. Beast Attack: Roll/3 = crits.", 2, 1, 1, 4, 6, "Roll/3 Crits", 3, 3, false, 0, 0, 0, 0, true),
+    unit("feral-beast", "Feral Beast", "Beast", "Durable", "Table preset: 3 attacks / turn, durability 5. Beast Attack: Roll/3 = crits.", 3, 1, 1, 4, 6, "Roll/3 Crits", 3, 5, false, 0, 0, 0, 0, true),
+    unit("brutal-beast", "Brutal Beast", "Beast", "Durable", "Table preset: 4 attacks / turn, durability 7. Beast Attack: Roll/3 = crits.", 4, 1, 1, 4, 6, "Roll/3 Crits", 3, 7, false, 0, 0, 0, 0, true),
+    unit("elder-beast", "Elder Beast", "Beast", "Durable", "Table preset: 5 attacks / turn, durability 9. Beast Attack: Roll/3 = crits.", 5, 1, 1, 4, 6, "Roll/3 Crits", 3, 9, false, 0, 0, 0, 0, true),
+    unit("ancient-beast", "Ancient Beast", "Beast", "Durable", "Table preset: 6 attacks / turn, durability 11. Beast Attack: Roll/3 = crits.", 6, 1, 1, 4, 6, "Roll/3 Crits", 3, 11, false, 0, 0, 0, 0, true),
+    unit("mythic-beast", "Mythic Beast", "Beast", "Durable", "Table preset: 7 attacks / turn, durability 13. Beast Attack: Roll/3 = crits.", 7, 1, 1, 4, 6, "Roll/3 Crits", 3, 13, false, 0, 0, 0, 0, true),
+    unit("apex-beast", "Apex Beast", "Beast", "Durable", "Table preset: 8 attacks / turn, durability 15. Beast Attack: Roll/3 = crits.", 8, 1, 1, 4, 6, "Roll/3 Crits", 3, 15, false, 0, 0, 0, 0, true),
 
-    unit("artillery", "Artillery", "Artillery", "Anti-Durable", "Roll/3 crits, reloads every other turn, durability 2.", 1, 1, 2, 4, 6, "Roll/3 Crits", 3, 2, false, 0, 0, 0, 0, true),
-    unit("multi-hit", "Multi-Hit Weapon", "Normal", "Anti-Normal", "Discrete FLOOR(roll / 2) hits; natural 6 also contributes one crit and cascades.", 1, 1, 1, 4, 6, "Roll/2 Hits", 2, 1, true, 0, 0, 0, 0, true),
+    unit("artillery", "NonProjectile Artillery", "Artillery", "Anti-Durable", "Roll/3 crits, takes a turn to load, durability 2.", 1, 1, 2, 4, 6, "Roll/3 Crits", 3, 2, false, 0, 0, 0, 0, true),
+    unit("beast-attack", "Beast Attack", "Beast", "Attack Profile", "Weapon table preset: Roll/3 = crits.", 1, 1, 1, 4, 6, "Roll/3 Crits", 3, 1, true, 0, 0, 0, 0, true),
+    unit("multi-hit", "MultiCRIT/HIT Weapon", "Normal", "Anti-Normal", "Discrete FLOOR(roll / 2) hits; natural 6 also contributes one crit and cascades.", 1, 1, 1, 4, 6, "Roll/2 Hits", 2, 1, true, 0, 0, 0, 0, true),
   ];
 
   function unit(id, name, unitType, role, notes, attacks, opportunity, actionCost, hitOn, critOn, outputType, outputDivisor, durability, diesAny, armor, helmet, shield, cover, lockedPreset) {
@@ -52,6 +57,10 @@
       outputType, outputDivisor,
       durability, diesAny,
       armor, helmet, shield, cover,
+      ignoreArmor: false,
+      ignoreHelmet: false,
+      ignoreShield: false,
+      ignoreCover: false,
       situationalFrequency: 0.5,
       situationalAdjustment: 0,
       lockedPreset: !!lockedPreset,
@@ -64,6 +73,7 @@
 
   const $ = (id) => document.getElementById(id);
   const chartHoverState = new WeakMap();
+  const battleResultCache = new Map();
 
 
   function loadState() {
@@ -80,16 +90,17 @@
         if (storageKey !== STORAGE_KEY && Number(settings.maxDuelCount) <= 40) settings.maxDuelCount = defaultSettings.maxDuelCount;
         if (storageKey !== STORAGE_KEY && Number(settings.maxPistolCount) <= 40) settings.maxPistolCount = defaultSettings.maxPistolCount;
         if (storageKey !== STORAGE_KEY && Number(settings.maxBalanceCount) <= 40) settings.maxBalanceCount = defaultSettings.maxBalanceCount;
+        const units = mergePresetUnits(parsed.units);
         return {
-          units: mergePresetUnits(parsed.units),
+          units,
           settings,
-          selectedUnitId: unitIdExists(parsed.selectedUnitId) ? parsed.selectedUnitId : "pistol",
-          duelAId: unitIdExists(parsed.duelAId) ? parsed.duelAId : "pistol",
-          duelBId: unitIdExists(parsed.duelBId) ? parsed.duelBId : "minor-beast",
+          selectedUnitId: unitIdExists(parsed.selectedUnitId, units) ? parsed.selectedUnitId : "pistol",
+          duelAId: unitIdExists(parsed.duelAId, units) ? parsed.duelAId : "pistol",
+          duelBId: unitIdExists(parsed.duelBId, units) ? parsed.duelBId : "minor-beast",
           duelACount: parsed.duelACount ?? 1,
           duelBCount: parsed.duelBCount ?? 1,
-          balanceValueId: unitIdExists(parsed.balanceValueId) ? parsed.balanceValueId : (unitIdExists(parsed.duelAId) ? parsed.duelAId : "pistol"),
-          balanceTargetId: unitIdExists(parsed.balanceTargetId) ? parsed.balanceTargetId : (unitIdExists(parsed.duelBId) ? parsed.duelBId : "minor-beast"),
+          balanceValueId: unitIdExists(parsed.balanceValueId, units) ? parsed.balanceValueId : (unitIdExists(parsed.duelAId, units) ? parsed.duelAId : "pistol"),
+          balanceTargetId: unitIdExists(parsed.balanceTargetId, units) ? parsed.balanceTargetId : (unitIdExists(parsed.duelBId, units) ? parsed.duelBId : "minor-beast"),
           balanceTargetCount: parsed.balanceTargetCount ?? 1,
         };
       } catch {
@@ -158,11 +169,22 @@
   }
   function pct(n) { return Number.isFinite(n) ? `${(n * 100).toFixed(2)}%` : "—"; }
   function num(n, digits = 3) { return Number.isFinite(n) ? Number(n).toFixed(digits) : "—"; }
-  function key(h, c) { return `${h},${c}`; }
-  function parseKey(k) { return k.split(",").map(Number); }
+  function key(h, c) { return h * PAIR_KEY_BASE + c; }
+  function parseKey(k) {
+    if (typeof k === "number") return [Math.floor(k / PAIR_KEY_BASE), k % PAIR_KEY_BASE];
+    return String(k).split(",").map(Number);
+  }
   function addToMap(map, k, p) { if (p > 0) map.set(k, (map.get(k) || 0) + p); }
-  function zeroDist() { return new Map([["0,0", 1]]); }
-  function defenseModifier(u) { return intish(u.armor) + intish(u.helmet) + intish(u.shield) + intish(u.cover); }
+  function zeroDist() { return new Map([[key(0, 0), 1]]); }
+  function defenseModifierForAttack(attacker, defender) {
+    const inCover = intish(defender.cover) > 0;
+    let modifier = 0;
+    if (!attacker.ignoreCover) modifier += intish(defender.cover);
+    if (!inCover && !attacker.ignoreArmor) modifier += intish(defender.armor);
+    if (!attacker.ignoreHelmet) modifier += intish(defender.helmet);
+    if (!inCover && !attacker.ignoreShield) modifier += intish(defender.shield);
+    return modifier;
+  }
   function opportunity(u) { return clamp01(Number(u.opportunity)); }
 
   function rollOutcome(roll, attacker, targetDefense = 0) {
@@ -242,13 +264,24 @@
     return out;
   }
 
+  function convolvePower(baseDist, count, caps) {
+    let n = intish(count);
+    let result = zeroDist();
+    let base = baseDist;
+    while (n > 0) {
+      if (n % 2 === 1) result = convolve(result, base, caps);
+      n = Math.floor(n / 2);
+      if (n > 0) base = convolve(base, base, caps);
+    }
+    return result;
+  }
+
   function multiPackageDistribution(attacker, packages, targetDefense, caps, cache) {
     const count = intish(packages);
     if (count <= 0) return zeroDist();
-    const sig = JSON.stringify({
+    const baseSig = JSON.stringify({
       id: attacker.id,
       name: attacker.name,
-      count,
       hitOn: attacker.hitOn,
       critOn: attacker.critOn,
       cascadeOn6: attacker.cascadeOn6,
@@ -257,10 +290,12 @@
       targetDefense,
       caps,
     });
+    const sig = `${count}:${baseSig}`;
     if (cache && cache.has(sig)) return cache.get(sig);
-    const one = packageDistribution(attacker, targetDefense, caps);
-    let dist = zeroDist();
-    for (let i = 0; i < count; i++) dist = convolve(dist, one, caps);
+    const oneSig = `one:${baseSig}`;
+    const one = cache && cache.has(oneSig) ? cache.get(oneSig) : packageDistribution(attacker, targetDefense, caps);
+    if (cache && !cache.has(oneSig)) cache.set(oneSig, one);
+    const dist = convolvePower(one, count, caps);
     if (cache) cache.set(sig, dist);
     return dist;
   }
@@ -324,6 +359,10 @@
       helmet: 0,
       shield: 0,
       cover: 0,
+      ignoreArmor: false,
+      ignoreHelmet: false,
+      ignoreShield: false,
+      ignoreCover: false,
     };
   }
 
@@ -340,12 +379,49 @@
     return Math.min(alive, Math.floor(Math.max(0, intish(crits)) / Math.max(1, intish(defender.durability, 1))));
   }
 
+  function battleUnitSignature(u) {
+    return [
+      u.id, u.attacks, u.opportunity, u.actionCost, u.hitOn, u.critOn, !!u.cascadeOn6,
+      u.outputType, u.outputDivisor, u.durability, !!u.diesAny,
+      u.armor, u.helmet, u.shield, u.cover,
+      !!u.ignoreArmor, !!u.ignoreHelmet, !!u.ignoreShield, !!u.ignoreCover,
+    ].join(":");
+  }
+
+  function battleCacheKey(unitA, countA, unitB, countB) {
+    return JSON.stringify({
+      a: battleUnitSignature(unitA),
+      b: battleUnitSignature(unitB),
+      countA: intish(countA),
+      countB: intish(countB),
+      maxTurns: intish(state.settings.maxTurns, 60),
+    });
+  }
+
+  function rememberBattleResult(cacheKey, result) {
+    battleResultCache.set(cacheKey, result);
+    if (battleResultCache.size > MAX_BATTLE_CACHE_ENTRIES) {
+      battleResultCache.delete(battleResultCache.keys().next().value);
+    }
+    return result;
+  }
+
+  function canActivelyAttack(u, count) {
+    return intish(count) > 0 && intish(u.attacks, 1) > 0 && opportunity(u) > 0;
+  }
+
   function battleBetweenUnits(unitA, countA, unitB, countB) {
     const startA = intish(countA);
     const startB = intish(countB);
     if (startA <= 0 && startB <= 0) return { scoreA: 0.5, scoreB: 0.5, aWin: 0, bWin: 0, draw: 1, unresolved: 0, turns: 0 };
     if (startA <= 0) return { scoreA: 0, scoreB: 1, aWin: 0, bWin: 1, draw: 0, unresolved: 0, turns: 0 };
     if (startB <= 0) return { scoreA: 1, scoreB: 0, aWin: 1, bWin: 0, draw: 0, unresolved: 0, turns: 0 };
+    if (!canActivelyAttack(unitA, startA) && !canActivelyAttack(unitB, startB)) {
+      return { scoreA: 0, scoreB: 0, aWin: 0, bWin: 0, draw: 0, unresolved: 1, turns: 0 };
+    }
+
+    const cacheKey = battleCacheKey(unitA, startA, unitB, startB);
+    if (battleResultCache.has(cacheKey)) return battleResultCache.get(cacheKey);
 
     const cache = new Map();
     let states = new Map([[`${startA}|${startB}|0|0`, 1]]);
@@ -361,8 +437,8 @@
         const aPackages = aliveA * Math.max(0, intish(unitA.attacks, 1));
         const bPackages = aliveB * Math.max(0, intish(unitB.attacks, 1));
 
-        const aOptions = sideOptions(unitA, aPackages, defenseModifier(unitB), attackCapsForDefender(unitB, aliveB), cooldownA, cache);
-        const bOptions = sideOptions(unitB, bPackages, defenseModifier(unitA), attackCapsForDefender(unitA, aliveA), cooldownB, cache);
+        const aOptions = sideOptions(unitA, aPackages, defenseModifierForAttack(unitA, unitB), attackCapsForDefender(unitB, aliveB), cooldownA, cache);
+        const bOptions = sideOptions(unitB, bPackages, defenseModifierForAttack(unitB, unitA), attackCapsForDefender(unitA, aliveA), cooldownB, cache);
 
         for (const ao of aOptions) {
           for (const bo of bOptions) {
@@ -393,7 +469,7 @@
     }
 
     const unresolved = [...states.values()].reduce((a, b) => a + b, 0);
-    return { scoreA: aWin + draw * 0.5, scoreB: bWin + draw * 0.5, aWin, bWin, draw, unresolved, turns: turnsUsed };
+    return rememberBattleResult(cacheKey, { scoreA: aWin + draw * 0.5, scoreB: bWin + draw * 0.5, aWin, bWin, draw, unresolved, turns: turnsUsed });
   }
 
   function interpolateCurve(curve, target) {
@@ -460,6 +536,10 @@
 
   function stopSearchLabel() {
     return `${pct(countSearchStopRate())} win score`;
+  }
+
+  function targetWinLabel() {
+    return pct(clamp01(Number(state.settings.targetWinRate)));
   }
 
 
@@ -794,7 +874,7 @@
       result.stopReason || `Searched to max count ${state.settings.maxPistolCount}.`,
     ], warnings);
     $("valueStats").innerHTML = [
-      stat("Pistol Units to 50%", result.interpolated === null ? `>${state.settings.maxPistolCount}` : num(result.interpolated), "Main relative value"),
+      stat(`Pistol Units to ${targetWinLabel()}`, result.interpolated === null ? `>${state.settings.maxPistolCount}` : num(result.interpolated), "Main relative value"),
       stat("Final Relative Value", points ? num(points.adjusted) : "—", "Raw + weighted situational adjustment"),
       stat("Final Points", points ? num(points.final, 1) : "—", points ? `Rounded: ${points.rounded}` : "Increase max pistol count"),
       stat("Ceiling Unresolved", result.ceiling ? pct(result.ceiling.unresolved) : "—", "Should be near 0"),
@@ -809,7 +889,7 @@
       ["Crit-Pressure Pistol Equivalent", num(evs.critEquivalent)],
       ["Floor Count / Win Rate", result.floor ? `${result.floor.count} / ${pct(result.floor.winRate)}` : "—"],
       ["Ceiling Count / Win Rate", result.ceiling ? `${result.ceiling.count} / ${pct(result.ceiling.winRate)}` : "—"],
-      ["Interpolated 50% Pistol Equivalent", result.interpolated === null ? "Not reached" : num(result.interpolated)],
+      [`Interpolated ${targetWinLabel()} Pistol Equivalent`, result.interpolated === null ? "Not reached" : num(result.interpolated)],
       ["Count search stop rule", result.stopReason || `Searched to max count ${state.settings.maxPistolCount}`],
     ]);
 
@@ -895,8 +975,8 @@
       [`${b.name} true win chance`, pct(direct.bWin)],
       ["Draw counted as half-win", pct(direct.draw)],
       ["Unresolved after max turns", pct(direct.unresolved)],
-      [`${a.name}s to 50% defeat ${countB} ${b.name}`, aCurve.interpolated === null ? `>${state.settings.maxDuelCount}` : num(aCurve.interpolated)],
-      [`${b.name}s to 50% defeat ${countA} ${a.name}`, bCurve.interpolated === null ? `>${state.settings.maxDuelCount}` : num(bCurve.interpolated)],
+      [`${a.name}s to ${targetWinLabel()} defeat ${countB} ${b.name}`, aCurve.interpolated === null ? `>${state.settings.maxDuelCount}` : num(aCurve.interpolated)],
+      [`${b.name}s to ${targetWinLabel()} defeat ${countA} ${a.name}`, bCurve.interpolated === null ? `>${state.settings.maxDuelCount}` : num(bCurve.interpolated)],
       ["Side A count search stop", aCurve.stopReason || `Searched to max count ${state.settings.maxDuelCount}`],
       ["Side B count search stop", bCurve.stopReason || `Searched to max count ${state.settings.maxDuelCount}`],
     ]);
@@ -939,7 +1019,403 @@
     return new Promise((resolve) => setTimeout(resolve, 0));
   }
 
+  function battleWorkerMain() {
+    "use strict";
+    const EPSILON = 1e-12;
+    const PAIR_KEY_BASE = 1000000;
+    const MAX_BATTLE_CACHE_ENTRIES = 600;
+
+    function clamp(n, min, max) {
+      const v = Number(n);
+      return Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
+    }
+    function clamp01(n) { return clamp(n, 0, 1); }
+    function intish(n, fallback = 0) {
+      const v = Number(n);
+      if (!Number.isFinite(v)) return fallback;
+      return Math.max(0, Math.floor(v));
+    }
+    function pct(n) { return Number.isFinite(n) ? `${(n * 100).toFixed(2)}%` : "--"; }
+    function key(h, c) { return h * PAIR_KEY_BASE + c; }
+    function parseKey(k) { return [Math.floor(k / PAIR_KEY_BASE), k % PAIR_KEY_BASE]; }
+    function addToMap(map, k, p) { if (p > 0) map.set(k, (map.get(k) || 0) + p); }
+    function zeroDist() { return new Map([[key(0, 0), 1]]); }
+    function opportunity(u) { return clamp01(Number(u.opportunity)); }
+    function defenseModifierForAttack(attacker, defender) {
+      const inCover = intish(defender.cover) > 0;
+      let modifier = 0;
+      if (!attacker.ignoreCover) modifier += intish(defender.cover);
+      if (!inCover && !attacker.ignoreArmor) modifier += intish(defender.armor);
+      if (!attacker.ignoreHelmet) modifier += intish(defender.helmet);
+      if (!inCover && !attacker.ignoreShield) modifier += intish(defender.shield);
+      return modifier;
+    }
+    function rollOutcome(roll, attacker, targetDefense = 0) {
+      const outputType = attacker.outputType || "Normal";
+      const divisor = Math.max(1, Number(attacker.outputDivisor) || 1);
+      const hitOn = Number(attacker.hitOn) + Number(targetDefense || 0);
+      const critOn = Number(attacker.critOn);
+      const naturalSix = roll === 6;
+      const cascades = !!attacker.cascadeOn6 && naturalSix;
+
+      if (outputType === "Roll/2 Hits") {
+        return { hits: Math.floor(roll / divisor), crits: naturalSix ? 1 : 0, cascades };
+      }
+      if (outputType === "Roll/3 Crits") {
+        return { hits: 0, crits: Math.floor(roll / divisor), cascades };
+      }
+      if (outputType === "Fixed Hits") {
+        const crit = roll >= critOn || naturalSix;
+        const hit = roll >= hitOn || crit;
+        return { hits: hit ? divisor : 0, crits: crit ? 1 : 0, cascades };
+      }
+      if (outputType === "Fixed Crits") {
+        const crit = roll >= critOn || naturalSix;
+        const hit = roll >= hitOn && !crit;
+        return { hits: hit ? 1 : 0, crits: crit ? divisor : 0, cascades };
+      }
+
+      const crit = roll >= critOn || naturalSix;
+      const hit = roll >= hitOn && !crit;
+      return { hits: hit ? 1 : 0, crits: crit ? 1 : 0, cascades };
+    }
+    function packageDistribution(attacker, targetDefense, caps) {
+      const capH = Math.max(0, intish(caps.hits));
+      const capC = Math.max(0, intish(caps.crits));
+      const finalDist = new Map();
+      let pending = new Map([[key(0, 0), 1]]);
+
+      for (let depth = 0; depth < 220; depth++) {
+        const nextPending = new Map();
+        let pendingMass = 0;
+        for (const [stateKey, stateProb] of pending.entries()) {
+          const [h0, c0] = parseKey(stateKey);
+          for (let roll = 1; roll <= 6; roll++) {
+            const out = rollOutcome(roll, attacker, targetDefense);
+            const h = Math.min(capH, h0 + out.hits);
+            const c = Math.min(capC, c0 + out.crits);
+            const p = stateProb / 6;
+            const k = key(h, c);
+            if (out.cascades && !(h === capH && c === capC)) {
+              addToMap(nextPending, k, p);
+              pendingMass += p;
+            } else {
+              addToMap(finalDist, k, p);
+            }
+          }
+        }
+        pending = nextPending;
+        if (pendingMass < EPSILON) break;
+      }
+
+      for (const [stateKey, p] of pending.entries()) addToMap(finalDist, stateKey, p);
+      return finalDist;
+    }
+    function convolve(a, b, caps) {
+      const capH = Math.max(0, intish(caps.hits));
+      const capC = Math.max(0, intish(caps.crits));
+      const out = new Map();
+      for (const [ka, pa] of a.entries()) {
+        const [ha, ca] = parseKey(ka);
+        for (const [kb, pb] of b.entries()) {
+          const [hb, cb] = parseKey(kb);
+          addToMap(out, key(Math.min(capH, ha + hb), Math.min(capC, ca + cb)), pa * pb);
+        }
+      }
+      return out;
+    }
+    function convolvePower(baseDist, count, caps) {
+      let n = intish(count);
+      let result = zeroDist();
+      let base = baseDist;
+      while (n > 0) {
+        if (n % 2 === 1) result = convolve(result, base, caps);
+        n = Math.floor(n / 2);
+        if (n > 0) base = convolve(base, base, caps);
+      }
+      return result;
+    }
+    function multiPackageDistribution(attacker, packages, targetDefense, caps, cache) {
+      const count = intish(packages);
+      if (count <= 0) return zeroDist();
+      const baseSig = JSON.stringify({
+        id: attacker.id,
+        name: attacker.name,
+        hitOn: attacker.hitOn,
+        critOn: attacker.critOn,
+        cascadeOn6: attacker.cascadeOn6,
+        outputType: attacker.outputType,
+        outputDivisor: attacker.outputDivisor,
+        targetDefense,
+        caps,
+      });
+      const sig = `${count}:${baseSig}`;
+      if (cache && cache.has(sig)) return cache.get(sig);
+      const oneSig = `one:${baseSig}`;
+      const one = cache && cache.has(oneSig) ? cache.get(oneSig) : packageDistribution(attacker, targetDefense, caps);
+      if (cache && !cache.has(oneSig)) cache.set(oneSig, one);
+      const dist = convolvePower(one, count, caps);
+      if (cache) cache.set(sig, dist);
+      return dist;
+    }
+    function sideOptions(attacker, packages, targetDefense, caps, cooldown, cache) {
+      const cd = intish(cooldown);
+      if (cd > 0) return [{ probability: 1, distribution: zeroDist(), nextCooldown: cd - 1 }];
+      const opp = opportunity(attacker);
+      const options = [];
+      if (opp < 1) options.push({ probability: 1 - opp, distribution: zeroDist(), nextCooldown: 0 });
+      if (opp > 0) {
+        options.push({
+          probability: opp,
+          distribution: multiPackageDistribution(attacker, packages, targetDefense, caps, cache),
+          nextCooldown: Math.max(0, intish(attacker.actionCost, 1) - 1),
+        });
+      }
+      return options;
+    }
+    function attackCapsForDefender(defender, defenderAlive) {
+      const alive = Math.max(0, intish(defenderAlive));
+      if (defender.diesAny) return { hits: alive, crits: alive };
+      return { hits: 0, crits: alive * Math.max(1, intish(defender.durability, 1)) };
+    }
+    function killsFromOutcome(defender, defenderAlive, hits, crits) {
+      const alive = Math.max(0, intish(defenderAlive));
+      if (alive <= 0) return 0;
+      if (defender.diesAny) return Math.min(alive, Math.max(0, intish(hits) + intish(crits)));
+      return Math.min(alive, Math.floor(Math.max(0, intish(crits)) / Math.max(1, intish(defender.durability, 1))));
+    }
+    function battleUnitSignature(u) {
+      return [
+        u.id, u.attacks, u.opportunity, u.actionCost, u.hitOn, u.critOn, !!u.cascadeOn6,
+        u.outputType, u.outputDivisor, u.durability, !!u.diesAny,
+        u.armor, u.helmet, u.shield, u.cover,
+        !!u.ignoreArmor, !!u.ignoreHelmet, !!u.ignoreShield, !!u.ignoreCover,
+      ].join(":");
+    }
+    function battleCacheKey(unitA, countA, unitB, countB, settings) {
+      return JSON.stringify({
+        a: battleUnitSignature(unitA),
+        b: battleUnitSignature(unitB),
+        countA: intish(countA),
+        countB: intish(countB),
+        maxTurns: intish(settings.maxTurns, 60),
+      });
+    }
+    function rememberBattleResult(cache, cacheKey, result) {
+      cache.set(cacheKey, result);
+      if (cache.size > MAX_BATTLE_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+      return result;
+    }
+    function canActivelyAttack(u, count) {
+      return intish(count) > 0 && intish(u.attacks, 1) > 0 && opportunity(u) > 0;
+    }
+    function battleBetweenUnits(unitA, countA, unitB, countB, settings, battleResultCache) {
+      const startA = intish(countA);
+      const startB = intish(countB);
+      if (startA <= 0 && startB <= 0) return { scoreA: 0.5, scoreB: 0.5, aWin: 0, bWin: 0, draw: 1, unresolved: 0, turns: 0 };
+      if (startA <= 0) return { scoreA: 0, scoreB: 1, aWin: 0, bWin: 1, draw: 0, unresolved: 0, turns: 0 };
+      if (startB <= 0) return { scoreA: 1, scoreB: 0, aWin: 1, bWin: 0, draw: 0, unresolved: 0, turns: 0 };
+      if (!canActivelyAttack(unitA, startA) && !canActivelyAttack(unitB, startB)) {
+        return { scoreA: 0, scoreB: 0, aWin: 0, bWin: 0, draw: 0, unresolved: 1, turns: 0 };
+      }
+
+      const cacheKey = battleCacheKey(unitA, startA, unitB, startB, settings);
+      if (battleResultCache.has(cacheKey)) return battleResultCache.get(cacheKey);
+
+      const cache = new Map();
+      let states = new Map([[`${startA}|${startB}|0|0`, 1]]);
+      let aWin = 0, bWin = 0, draw = 0, turnsUsed = 0;
+      const maxTurns = intish(settings.maxTurns, 60);
+
+      for (let turn = 1; turn <= maxTurns; turn++) {
+        const nextStates = new Map();
+        turnsUsed = turn;
+
+        for (const [stateKey, stateProb] of states.entries()) {
+          const [aliveA, aliveB, cooldownA, cooldownB] = stateKey.split("|").map(Number);
+          const aPackages = aliveA * Math.max(0, intish(unitA.attacks, 1));
+          const bPackages = aliveB * Math.max(0, intish(unitB.attacks, 1));
+
+          const aOptions = sideOptions(unitA, aPackages, defenseModifierForAttack(unitA, unitB), attackCapsForDefender(unitB, aliveB), cooldownA, cache);
+          const bOptions = sideOptions(unitB, bPackages, defenseModifierForAttack(unitB, unitA), attackCapsForDefender(unitA, aliveA), cooldownB, cache);
+
+          for (const ao of aOptions) {
+            for (const bo of bOptions) {
+              const optionProb = stateProb * ao.probability * bo.probability;
+              if (optionProb <= 0) continue;
+              for (const [aOutcomeKey, aOutcomeProb] of ao.distribution.entries()) {
+                const [aHits, aCrits] = parseKey(aOutcomeKey);
+                const bKilled = killsFromOutcome(unitB, aliveB, aHits, aCrits);
+                const bRemaining = aliveB - bKilled;
+                for (const [bOutcomeKey, bOutcomeProb] of bo.distribution.entries()) {
+                  const [bHits, bCrits] = parseKey(bOutcomeKey);
+                  const aKilled = killsFromOutcome(unitA, aliveA, bHits, bCrits);
+                  const aRemaining = aliveA - aKilled;
+                  const p = optionProb * aOutcomeProb * bOutcomeProb;
+                  if (aRemaining <= 0 && bRemaining <= 0) draw += p;
+                  else if (bRemaining <= 0) aWin += p;
+                  else if (aRemaining <= 0) bWin += p;
+                  else addToMap(nextStates, `${aRemaining}|${bRemaining}|${ao.nextCooldown}|${bo.nextCooldown}`, p);
+                }
+              }
+            }
+          }
+        }
+
+        const unresolved = [...nextStates.values()].reduce((a, b) => a + b, 0);
+        states = nextStates;
+        if (unresolved < EPSILON) break;
+      }
+
+      const unresolved = [...states.values()].reduce((a, b) => a + b, 0);
+      return rememberBattleResult(battleResultCache, cacheKey, { scoreA: aWin + draw * 0.5, scoreB: bWin + draw * 0.5, aWin, bWin, draw, unresolved, turns: turnsUsed });
+    }
+    function countSearchStopRate(settings) {
+      const stopAt = Number(settings.stopSearchAtWinRate);
+      return clamp(Number.isFinite(stopAt) ? stopAt : 0.99, 0.5, 1);
+    }
+    function interpolateCurve(curve, target) {
+      const targetWinRate = clamp01(Number(target));
+      let floor = null, ceiling = null, interpolated = null;
+      for (let i = 1; i < curve.length; i++) {
+        if (curve[i - 1].winRate <= targetWinRate && curve[i].winRate >= targetWinRate) {
+          floor = curve[i - 1];
+          ceiling = curve[i];
+          const denom = ceiling.winRate - floor.winRate;
+          interpolated = denom === 0 ? ceiling.count : floor.count + (targetWinRate - floor.winRate) / denom;
+          break;
+        }
+      }
+      return { curve, floor, ceiling, interpolated };
+    }
+    function computeDuelCountCurve(attacker, defender, defenderCount, maxN, settings) {
+      const maxCount = Math.max(1, intish(maxN, 1));
+      const curve = [];
+      const target = clamp01(Number(settings.targetWinRate));
+      const stopAt = Math.max(target, countSearchStopRate(settings));
+      const battleResultCache = new Map();
+      let stoppedEarly = false;
+      let stopReason = "";
+
+      for (let n = 0; n <= maxCount; n++) {
+        if (n % 2 === 0) self.postMessage({ type: "progress", current: n, max: maxCount, curve, phase: "before", stopAt });
+        const r = battleBetweenUnits(attacker, n, defender, defenderCount, settings, battleResultCache);
+        curve.push({ count: n, winRate: r.scoreA, aWin: r.aWin, bWin: r.bWin, draw: r.draw, unresolved: r.unresolved, turns: r.turns });
+
+        if (n > 0 && r.scoreA >= stopAt) {
+          stoppedEarly = n < maxCount;
+          stopReason = `Stopped at count ${n} after reaching ${pct(r.scoreA)} win score`;
+          self.postMessage({ type: "progress", current: n, max: maxCount, curve, phase: "stopped", stopAt, stopReason });
+          break;
+        }
+      }
+
+      const out = interpolateCurve(curve, settings.targetWinRate);
+      out.stoppedEarly = stoppedEarly;
+      out.stopReason = stopReason;
+      return out;
+    }
+
+    self.onmessage = (event) => {
+      const { id, payload } = event.data || {};
+      try {
+        const result = computeDuelCountCurve(payload.attacker, payload.defender, payload.defenderCount, payload.maxN, payload.settings);
+        self.postMessage({ id, type: "done", result });
+      } catch (err) {
+        self.postMessage({ id, type: "error", message: err && err.message ? err.message : String(err) });
+      }
+    };
+  }
+
+  const WORKER_UNAVAILABLE = Symbol("worker-unavailable");
+  const BATTLE_WORKER_SOURCE = `(${battleWorkerMain.toString()})();`;
+  let battleWorkerDisabled = false;
+
+  function createBattleWorker() {
+    if (battleWorkerDisabled || typeof Worker === "undefined" || typeof Blob === "undefined" || typeof URL === "undefined") return null;
+    try {
+      const blob = new Blob([BATTLE_WORKER_SOURCE], { type: "application/javascript" });
+      const url = URL.createObjectURL(blob);
+      const worker = new Worker(url);
+      worker._objectUrl = url;
+      return worker;
+    } catch {
+      battleWorkerDisabled = true;
+      return null;
+    }
+  }
+
+  function workerSettings() {
+    return {
+      targetWinRate: state.settings.targetWinRate,
+      stopSearchAtWinRate: state.settings.stopSearchAtWinRate,
+      maxTurns: state.settings.maxTurns,
+    };
+  }
+
+  async function computeDuelCountCurveWithWorker(attacker, defender, defenderCount, maxN, runKind, runId, onProgress) {
+    const worker = createBattleWorker();
+    if (!worker) return WORKER_UNAVAILABLE;
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        if (activeWorkers[runKind]?.worker === worker) activeWorkers[runKind] = null;
+        worker.terminate();
+        if (worker._objectUrl) URL.revokeObjectURL(worker._objectUrl);
+        resolve(value);
+      };
+
+      activeWorkers[runKind] = {
+        worker,
+        cancel: () => finish(null),
+      };
+
+      worker.onmessage = (event) => {
+        const message = event.data || {};
+        if (!isRunCurrent(runKind, runId)) {
+          finish(null);
+          return;
+        }
+        if (message.type === "progress") {
+          if (onProgress) onProgress(message);
+          return;
+        }
+        if (message.type === "done") {
+          finish(message.result);
+          return;
+        }
+        if (message.type === "error") {
+          battleWorkerDisabled = true;
+          finish(WORKER_UNAVAILABLE);
+        }
+      };
+      worker.onerror = () => {
+        battleWorkerDisabled = true;
+        finish(WORKER_UNAVAILABLE);
+      };
+      worker.postMessage({
+        id: `${runKind}-${runId}`,
+        payload: {
+          attacker,
+          defender,
+          defenderCount,
+          maxN,
+          settings: workerSettings(),
+        },
+      });
+    });
+  }
+
   async function computeDuelCountCurveIncremental(attacker, defender, defenderCount, maxN, runKind, runId, onProgress) {
+    const workerResult = await computeDuelCountCurveWithWorker(attacker, defender, defenderCount, maxN, runKind, runId, onProgress);
+    if (workerResult !== WORKER_UNAVAILABLE) return workerResult;
+    return computeDuelCountCurveOnMain(attacker, defender, defenderCount, maxN, runKind, runId, onProgress);
+  }
+
+  async function computeDuelCountCurveOnMain(attacker, defender, defenderCount, maxN, runKind, runId, onProgress) {
     const maxCount = Math.max(1, intish(maxN, 1));
     const curve = [];
     const target = clamp01(Number(state.settings.targetWinRate));
@@ -960,7 +1436,7 @@
       curve.push({ count: n, winRate: r.scoreA, aWin: r.aWin, bWin: r.bWin, draw: r.draw, unresolved: r.unresolved, turns: r.turns });
 
       // Once the curve is already effectively won, the remaining high-count tail is not useful.
-      // This makes searches above 100 practical while keeping the 50% interpolation intact.
+      // This makes searches above 100 practical while keeping target interpolation intact.
       if (n > 0 && r.scoreA >= stopAt) {
         stoppedEarly = n < maxCount;
         stopReason = `Stopped at count ${n} after reaching ${pct(r.scoreA)} win score`;
@@ -1076,7 +1552,7 @@
       reverseCurve.stopReason || `Reverse search reached Max Balance Count ${maxBalanceCount}.`,
     ], warnings);
     $("balanceStats").innerHTML = [
-      stat(`${valued.name}s to 50%`, directCurve.interpolated === null ? `>${maxBalanceCount}` : num(directCurve.interpolated), `To defeat ${targetCount} ${target.name}`),
+      stat(`${valued.name}s to ${targetWinLabel()}`, directCurve.interpolated === null ? `>${maxBalanceCount}` : num(directCurve.interpolated), `To defeat ${targetCount} ${target.name}`),
       stat(`${valued.name} Pistol Value`, valuedPistolValue === null ? `>${state.settings.maxPistolCount}` : num(valuedPistolValue), "Pistols needed to defeat 1"),
       stat(`${target.name} Pistol Value`, targetPistolValue === null ? `>${state.settings.maxPistolCount}` : num(targetPistolValue), "Pistols needed to defeat 1"),
       stat("Pistol-Currency Ratio", Number.isFinite(pistolRatio) ? `${num(pistolRatio)}×` : "—", `${valued.name} value / ${target.name} value`),
@@ -1137,6 +1613,10 @@
       numberField("helmet", "Helmet", u.helmet, 1, 0, 1),
       numberField("shield", "Shield", u.shield, 1, 0, 1),
       numberField("cover", "Cover", u.cover, 1, 0, 1),
+      checkField("ignoreArmor", "Ignores Armor", u.ignoreArmor),
+      checkField("ignoreHelmet", "Ignores Helmet", u.ignoreHelmet),
+      checkField("ignoreShield", "Ignores Shield", u.ignoreShield),
+      checkField("ignoreCover", "Ignores Cover", u.ignoreCover),
       numberField("situationalFrequency", "Situational Frequency", u.situationalFrequency, 0.05, 0, 1),
       numberField("situationalAdjustment", "Bonus in Pistol Units", u.situationalAdjustment, 0.1),
     ].join("");
@@ -1223,6 +1703,7 @@
 
   const autoTimers = { value: null, duel: null, balance: null };
   const activeRuns = { value: 0, duel: 0, balance: 0 };
+  const activeWorkers = { value: null, duel: null, balance: null };
   const runLabels = { value: "Pistol value", duel: "Duel", balance: "Point balancing" };
 
   function setCalculationStatus(message, mode = "idle") {
@@ -1239,6 +1720,12 @@
     });
     Object.keys(activeRuns).forEach((kind) => {
       activeRuns[kind] = (activeRuns[kind] || 0) + 1;
+    });
+    Object.keys(activeWorkers).forEach((kind) => {
+      if (activeWorkers[kind]) {
+        activeWorkers[kind].cancel();
+        activeWorkers[kind] = null;
+      }
     });
     if (showMessage) {
       setCalculationStatus(reason, "stopped");
